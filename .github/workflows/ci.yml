@@ -1,0 +1,37 @@
+# Checks the plugin on pushes and pull requests: truename is one agent and two
+# manifests, so this is what can break.
+#   1. claude plugin validate - the manifests and the agent's frontmatter
+#   2. plugin.json and marketplace.json name the same version
+# The interface-layer pipeline merges a release PR only once these pass.
+# The Claude Code CLI is pinned, so a new release can't change the checks
+# under a passing commit; bump it on purpose. No secret is needed.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Claude Code (pinned)
+        run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - name: Validate the manifests and the agent
+        run: claude plugin validate --strict .
+      - name: The two manifests name the same version
+        run: |
+          plugin="$(jq -r .version .claude-plugin/plugin.json)"
+          listed="$(jq -r '.plugins[] | select(.name == "truename") | .version' .claude-plugin/marketplace.json)"
+          echo "plugin.json $plugin, marketplace.json $listed"
+          [ "$plugin" = "$listed" ]
